@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geofencing_api/geofencing_api.dart';
 import 'package:geofencing_service/service/regions_store.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../models/command_data.dart';
 import '../models/geofence_state.dart';
@@ -48,35 +50,129 @@ class GeofencingService {
     }
   }
 
+  Future<bool> _openLocationSettings() async {
+    if (Platform.isAndroid) {
+      try {
+        const platform = MethodChannel('geofencing_service/location_settings');
+        final bool opened = await platform.invokeMethod('openLocationSettings');
+        return opened;
+      } catch (e) {
+        // Fallback to app settings if platform channel fails
+        return await openAppSettings();
+      }
+    } else if (Platform.isIOS) {
+      // iOS: Open app settings where user can enable location
+      return await openAppSettings();
+    }
+    return false;
+  }
+
   Future<void> _requestLocationPermission() async {
-    if (!await Geofencing.instance.isLocationServicesEnabled) {
-      throw Exception('Location services is disabled.');
-    }
+    // First, check and request location permission using permission_handler
+    PermissionStatus status = await Permission.location.status;
 
-    LocationPermission permission =
-        await Geofencing.instance.getLocationPermission();
-    if (permission == LocationPermission.denied) {
-      // Android: ACCESS_COARSE_LOCATION or ACCESS_FINE_LOCATION
-      // iOS 12-: NSLocationWhenInUseUsageDescription or NSLocationAlwaysAndWhenInUseUsageDescription
-      // iOS 13+: NSLocationWhenInUseUsageDescription
-      permission = await Geofencing.instance.requestLocationPermission();
-    }
+    // If permission is not granted, request it first
+    if (!status.isGranted) {
+      if (status.isDenied) {
+        // Request location permission - show system dialog
+        status = await Permission.location.request();
+      }
 
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
-      throw Exception('Location permission has been ${permission.name}.');
-    }
+      // If still denied after request, open settings
+      if (status.isDenied) {
+        // Check if location services are disabled
+        if (!await Geofencing.instance.isLocationServicesEnabled) {
+          // Open location settings to enable location services
+          final bool opened = await _openLocationSettings();
+          if (!opened) {
+            throw Exception(
+                'Location services are disabled. Please enable location services in settings.');
+          }
+          // Wait a bit for user to enable location
+          await Future.delayed(const Duration(seconds: 1));
+        } else {
+          // Location services enabled but permission denied - open app settings
+          final bool opened = await openAppSettings();
+          if (!opened) {
+            throw Exception(
+                'Location permission is denied. Please enable it in app settings.');
+          }
+          throw Exception(
+              'Location permission is denied. Please enable it in app settings.');
+        }
+        return;
+      }
 
-    if (Platform.isAndroid && permission == LocationPermission.whileInUse) {
-      // You need a clear explanation of why your app's feature needs access to background location.
-      // https://developer.android.com/develop/sensors-and-location/location/permissions#request-background-location
-
-      // Android: ACCESS_BACKGROUND_LOCATION
-      permission = await Geofencing.instance.requestLocationPermission();
-
-      if (permission != LocationPermission.always) {
+      // If permanently denied, open app settings
+      if (status.isPermanentlyDenied) {
+        final bool opened = await openAppSettings();
+        if (!opened) {
+          throw Exception(
+              'Location permission is permanently denied. Please enable it in app settings.');
+        }
         throw Exception(
-            'To start geofencing service, you must always grant location permission.');
+            'Location permission is permanently denied. Please enable it in app settings.');
+      }
+    }
+
+    // Check if location services are enabled (after permission is granted)
+    if (!await Geofencing.instance.isLocationServicesEnabled) {
+      // Open location settings to enable location services
+      final bool opened = await _openLocationSettings();
+      if (!opened) {
+        throw Exception(
+            'Location services are disabled. Please enable location services in settings.');
+      }
+      // Wait a bit for user to enable location
+      await Future.delayed(const Duration(seconds: 1));
+
+      // Check again after opening settings
+      if (!await Geofencing.instance.isLocationServicesEnabled) {
+        throw Exception(
+            'Location services are still disabled. Please enable location services.');
+      }
+    }
+
+    // For Android, we need background location permission for geofencing
+    if (Platform.isAndroid) {
+      // Request background location permission
+      PermissionStatus backgroundStatus =
+          await Permission.locationAlways.status;
+
+      // If not granted, request it first
+      if (!backgroundStatus.isGranted) {
+        if (backgroundStatus.isDenied) {
+          // Request background location permission - show system dialog
+          backgroundStatus = await Permission.locationAlways.request();
+        }
+
+        // If still denied after request, open settings
+        if (backgroundStatus.isDenied) {
+          final bool opened = await openAppSettings();
+          if (!opened) {
+            throw Exception(
+                'Background location permission is denied. Please enable it in app settings.');
+          }
+          throw Exception(
+              'Background location permission is denied. Please enable it in app settings.');
+        }
+
+        // If permanently denied, open app settings
+        if (backgroundStatus.isPermanentlyDenied) {
+          final bool opened = await openAppSettings();
+          if (!opened) {
+            throw Exception(
+                'Background location permission is permanently denied. Please enable it in app settings.');
+          }
+          throw Exception(
+              'Background location permission is permanently denied. Please enable it in app settings.');
+        }
+      }
+
+      // Verify we have background location permission
+      if (!backgroundStatus.isGranted) {
+        throw Exception(
+            'To start geofencing service, you must grant background location permission.');
       }
     }
   }
