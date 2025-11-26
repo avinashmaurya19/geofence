@@ -19,8 +19,9 @@ class MainPageController extends BaseController with ErrorHandlerMixin {
           data: {
             'name': 'Geofence Region',
           },
-          center: const LatLng(27.097271, 83.402318),
-          radius: 10,
+          // center: const LatLng(27.097271, 83.402318),
+          center: const LatLng(42.36660, 71.19569),
+          radius: 20,
         ),
       };
 

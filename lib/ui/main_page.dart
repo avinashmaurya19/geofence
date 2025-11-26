@@ -39,7 +39,22 @@ class _MainPageState extends State<MainPage> {
       valueListenable: _controller.geofenceStateListenable,
       builder: (context, geofenceState, _) {
         if (geofenceState == null) {
-          return const SizedBox.shrink();
+          return const Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 16),
+                Text(
+                  'Checking regions...',
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: Colors.grey,
+                  ),
+                ),
+              ],
+            ),
+          );
         }
 
         final List<GeofenceRegion> regions = geofenceState.regions.toList();

@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:geofencing_api/geofencing_api.dart';
 
@@ -23,6 +24,12 @@ class RegionStateCard extends StatelessWidget {
             Text('data: ${region.data}'),
             Text('status: ${region.status.name}'),
             Text('remaining: ${region.distanceTo(lastLocation).toInt()}m'),
+            // Text(lastLocation.toString()),
+            const SizedBox(height: 20),
+            const Text("lastLocation:"),
+
+            Text("latitude: ${lastLocation.latitude.toString()}"),
+            Text("longitude: ${lastLocation.longitude.toString()}"),
           ],
         ),
       ),
